@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>熊大办公室 Xiongda Office</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#101a33;color:#f2ead8;font-family:"LXGW WenKai","PingFang SC",sans-serif}
+  header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;flex-wrap:wrap;gap:8px}
+  h1{font-size:18px;margin:0} .legend{opacity:.85;font-size:13px}
+  #scene{position:relative;margin:0 12px;border:3px solid #5b4326;border-radius:10px;overflow:hidden;background:linear-gradient(#1b2a4d 0 46%,#3a2c1c 46% 48%,#24365e 48% 92%,#5b4326 92%)}
+  .floor-label{position:absolute;left:10px;font-size:12px;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:8px}
+  .zone{position:absolute;font-size:12px;opacity:.9}
+  .stairs{position:absolute;right:0;top:8%;width:9%;height:84%;background:repeating-linear-gradient(180deg,#8a6a3b 0 14px,#6e5329 14px 28px);opacity:.85}
+  .agent{position:absolute;width:64px;text-align:center;transform:translateX(-50%);transition:left 1.2s ease,top 1.2s ease}
+  .bubble{background:#fff;color:#222;border-radius:10px;padding:2px 6px;font-size:11px;display:inline-block;max-width:110px}
+  .person{width:26px;height:38px;margin:2px auto 0;border-radius:8px 8px 4px 4px;position:relative}
+  .person:before{content:"";position:absolute;left:4px;top:-14px;width:18px;height:18px;border-radius:50%;background:#f2c99a}
+  .person:after{content:"";position:absolute;left:2px;top:-17px;width:22px;height:10px;border-radius:10px 10px 0 0;background:var(--hair)}
+  .name{font-size:12px;text-shadow:0 1px 2px #000}
+  .sign{text-align:center;padding:8px;font-size:16px;letter-spacing:2px}
+  .panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:0 12px 16px}
+  .panel{background:#18264a;border:1px solid #33477a;border-radius:10px;padding:10px}
+  button{background:#2c4478;color:#fff;border:0;border-radius:8px;padding:5px 9px;margin:2px;cursor:pointer}
+  button.on{background:#c97b2d} input,textarea{background:#0e1830;color:#fff;border:1px solid #33477a;border-radius:8px;padding:6px;width:100%}
+  .member{padding:4px 0;border-bottom:1px dashed #33477a;cursor:pointer} .member.sel{color:#ffc978}
+</style>
+</head>
+<body>
+<header><h1>★ 熊大的办公室 ★</h1><div class="legend" id="legend"></div><div id="clock"></div></header>
+<div id="scene">
+  <div class="floor-label" style="top:8px">二楼 · 工作区 / Bug 区</div>
+  <div class="floor-label" style="top:52%">一楼 · 休息区</div>
+  <div class="zone" style="left:6%;top:12%">🖥 电脑桌</div>
+  <div class="zone" style="right:13%;top:12%">🗄 服务器</div>
+  <div class="zone" style="left:6%;top:60%">🔥 壁炉 🛋 沙发</div>
+  <div class="stairs"></div>
+</div>
+<div class="sign">待命在一楼 · 干活上二楼 · 报错去 Bug 区</div>
+<div class="panels">
+  <section class="panel"><h3>VISITOR LIST 成员</h3><div id="members"></div>
+    <p><input id="newName" placeholder="新员工名字，回车加入"></p></section>
+  <section class="panel"><h3>Star Status 状态</h3><div id="states"></div>
+    <p><input id="detail" placeholder="头顶气泡文字"></p></section>
+  <section class="panel"><h3>YESTERDAY NOTES 昨日小记</h3><div id="notes"></div>
+    <p><textarea id="note" rows="2" placeholder="昨天做了什么"></textarea></p>
+    <button id="saveNote">保存小记</button></section>
+</div>
+<script>
+const STATES={idle:"待命休息",writing:"办公写作",research:"查资料",executing:"执行任务",syncing:"同步",error:"报错排查"};
+const DEFAULTS=[
+ ["熊大","#222","#c0392b","#2c3e50"],["咸鱼","#e8c766","#8a5a2b","#7f8c8d"],
+ ["jpruby","#5b3a29","#2980b9","#27ae60"],["磊磊","#1b2a6b","#3498db","#e67e22"],
+ ["说说","#6b2d5b","#e84393","#8e44ad"],["刘辉","#333","#16a085","#34495e"]];
+let db=JSON.parse(localStorage.getItem("xiongda-office")||"null")||
+ {agents:DEFAULTS.map(a=>({name:a[0],hair:a[1],phone:a[2],coat:a[3],state:"idle",detail:"待命中，休息中"})),notes:[]};
+let sel=db.agents[0].name;
+const save=()=>localStorage.setItem("xiongda-office",JSON.stringify(db));
+const scene=document.getElementById("scene");
+function zoneOf(s){return s==="idle"?"down":s==="error"?"bug":"work"}
+function render(){
+  scene.style.height=Math.max(380,innerWidth*0.52)+"px";
+  scene.querySelectorAll(".agent").forEach(e=>e.remove());
+  const groups={down:[],work:[],bug:[]};
+  db.agents.forEach(a=>groups[zoneOf(a.state)].push(a));
+  const place=(list,x0,x1,top)=>list.forEach((a,i)=>{
+    const x=list.length===1?(x0+x1)/2:x0+(x1-x0)*i/(list.length-1);
+    const el=document.createElement("div");el.className="agent";
+    el.style.left=x+"%";el.style.top=(top+(i%2)*7)+"%";
+    el.innerHTML=`<span class="bubble">${a.detail||""}</span>
+      <div class="person" style="--hair:${a.hair};background:${a.coat};box-shadow:inset 0 8px 0 ${a.phone}"></div>
+      <div class="name">${a.name}</div>`;
+    el.onclick=()=>{sel=a.name;render()};scene.appendChild(el)});
+  place(groups.work,14,58,16);place(groups.bug,72,84,16);place(groups.down,14,80,62);
+  document.getElementById("legend").textContent=
+    `二楼 ${groups.work.length+groups.bug.length} 人 · 一楼 ${groups.down.length} 人`;
+  document.getElementById("members").innerHTML=db.agents.map(a=>
+    `<div class="member ${a.name===sel?"sel":""}" data-n="${a.name}">${a.name} — ${STATES[a.state]}</div>`).join("");
+  document.querySelectorAll(".member").forEach(e=>e.onclick=()=>{sel=e.dataset.n;render()});
+  const cur=db.agents.find(a=>a.name===sel);
+  document.getElementById("states").innerHTML=Object.entries(STATES).map(([k,v])=>
+    `<button data-s="${k}" class="${cur&&cur.state===k?"on":""}">${v}</button>`).join("");
+  document.querySelectorAll("#states button").forEach(b=>b.onclick=()=>{
+    if(cur){cur.state=b.dataset.s;const d=document.getElementById("detail").value.trim();
+      if(d)cur.detail=d;save();render()}});
+  document.getElementById("notes").innerHTML=db.notes.slice(-5).reverse()
+    .map(n=>`<p>${n.date} ${n.content}</p>`).join("")||"<p>暂无</p>";
+}
+document.getElementById("newName").onkeydown=e=>{
+  if(e.key!=="Enter")return;const n=e.target.value.trim();if(!n)return;
+  if(!db.agents.find(a=>a.name===n))db.agents.push({name:n,hair:"#444",phone:"#999",coat:"#555",state:"idle",detail:"待命中，休息中"});
+  sel=n;e.target.value="";save();render()};
+document.getElementById("saveNote").onclick=()=>{
+  const c=document.getElementById("note").value.trim();if(!c)return;
+  db.notes.push({date:new Date().toISOString().slice(0,10),content:c});
+  document.getElementById("note").value="";save();render()};
+setInterval(()=>document.getElementById("clock").textContent=new Date().toLocaleTimeString(),1000);
+addEventListener("resize",render);render();
+</script>
+</body>
+</html>
